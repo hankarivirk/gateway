@@ -7,12 +7,21 @@
 <div class="wrap">
   <div class="top">
     <div class="brand">Paytm Gateway<small>Admin panel</small></div>
-    <div class="health" title="{{ health.message }}">
-      <span class="dot {% if health.ok %}ok{% elif health.ok == False %}bad{% endif %}"></span>
-      <span>Paytm API: {% if health.ok %}Working{% elif health.ok == False %}Error{% else %}Waiting{% endif %}</span>
+    <div>
+      <div class="health" title="{{ health.message }}">
+        <span class="dot {% if health.ok %}ok{% elif health.ok == False %}bad{% endif %}"></span>
+        <span>MID check: {% if health.ok %}Working{% elif health.ok == False %}Error{% else %}Waiting{% endif %}</span>
+      </div>
+      {% if app_health.ok is not none %}
+      <div class="health" title="{{ app_health.message }}">
+        <span class="dot {% if app_health.ok %}ok{% else %}bad{% endif %}"></span>
+        <span>App login: {% if app_health.ok %}Working{% else %}Error{% endif %}</span>
+      </div>
+      {% endif %}
     </div>
   </div>
-  {% if health.ok == False %}<div class="flash bad">Paytm check problem: {{ health.message }}</div>{% endif %}
+  {% if health.ok == False %}<div class="flash bad">MID check problem: {{ health.message }}</div>{% endif %}
+  {% if app_health.ok == False %}<div class="flash bad">App login problem: {{ app_health.message }}</div>{% endif %}
   {% if flash %}<div class="flash {{ flash.kind }}">{{ flash.msg }}</div>{% endif %}
   {% block content %}{% endblock %}
 </div>

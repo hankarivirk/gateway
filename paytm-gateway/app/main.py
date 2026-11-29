@@ -18,7 +18,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 
-from . import config, paytm, security, services, upi
+from . import config, paytm, security, services, session_check, upi
 from .store import make_store, utcnow
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -55,6 +55,7 @@ def err(msg: str, code: int = 400) -> JSONResponse:
 def render(request: Request, name: str, **ctx):
     ctx.setdefault("csrf", security.csrf_token(request.session))
     ctx.setdefault("health", paytm.health)
+    ctx.setdefault("app_health", session_check.health)
     ctx.setdefault("flash", request.session.pop("flash", None))
     return templates.TemplateResponse(request, name, ctx)
 
@@ -97,7 +98,9 @@ async def home(request: Request):
 
 async def health_ep(request: Request):
     h = paytm.health
+    a = session_check.health
     return JSONResponse({"ok": True, "paytm_ok": h["ok"], "paytm_message": h["message"],
+                         "app_login_ok": a["ok"], "app_login_message": a["message"],
                          "paytm_checked_at": h["at"].isoformat() if h["at"] else None})
 
 
@@ -318,7 +321,23 @@ async def settings_page(request: Request):
             "order_expiry_minutes": expiry,
             "unique_amount": f.get("unique_amount") == "on",
             "gateway_enabled": f.get("gateway_enabled") == "on",
+            "check_mode": f.get("check_mode") if f.get("check_mode") in ("mid", "session", "both") else "mid",
         }
+        curl = (f.get("session_curl") or "").strip()
+        if f.get("clear_session") == "1":
+            values["session_curl"] = ""
+            session_check.health.update(ok=None, message="Not set up", at=None)
+        elif curl:
+            try:
+                session_check.parse_curl(curl)
+            except ValueError as e:
+                flash(request, f"App login cURL not saved: {e}", "bad")
+                return RedirectResponse("/admin/settings", status_code=303)
+            values["session_curl"] = curl[:20000]
+        if values["check_mode"] in ("session", "both") and not (curl or (await store.get_settings()).get("session_curl")) \
+                and f.get("clear_session") != "1":
+            flash(request, "Paste the Paytm Business app cURL to use App login mode.", "bad")
+            return RedirectResponse("/admin/settings", status_code=303)
         if values["upi_id"] and "@" not in values["upi_id"]:
             flash(request, "UPI ID looks wrong — it should contain @", "bad")
             return RedirectResponse("/admin/settings", status_code=303)
@@ -339,6 +358,18 @@ async def test_paytm(request: Request):
         flash(request, f"Paytm check failed: {res.message}", "bad")
     else:
         flash(request, f"Paytm is answering (reply: “{res.message or res.state}”). Auto-check should work.")
+    return RedirectResponse("/admin/settings", status_code=303)
+
+
+@admin_required
+async def test_session(request: Request):
+    settings = await store.get_settings()
+    if not settings.get("session_curl"):
+        flash(request, "No app login cURL saved yet.", "bad")
+        return RedirectResponse("/admin/settings", status_code=303)
+    data, msg = await session_check.fetch(settings["session_curl"])
+    flash(request, ("App login works: " if data is not None else "App login failed: ") + msg,
+          "ok" if data is not None else "bad")
     return RedirectResponse("/admin/settings", status_code=303)
 
 
@@ -415,6 +446,7 @@ routes = [
     Route("/admin/test-order", test_order, methods=["POST"]),
     Route("/admin/settings", settings_page, methods=["GET", "POST"]),
     Route("/admin/settings/test", test_paytm, methods=["POST"]),
+    Route("/admin/settings/test-session", test_session, methods=["POST"]),
     Route("/admin/keys", keys_page, methods=["GET", "POST"]),
     Route("/admin/keys/{key_id:str}", key_action, methods=["POST"]),
     Mount("/static", app=StaticFiles(directory=str(HERE / "static")), name="static"),

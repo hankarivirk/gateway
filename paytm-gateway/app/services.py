@@ -12,7 +12,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from . import config, paytm, security, upi
+from . import config, paytm, security, session_check, upi
 from .store import BaseStore, utcnow
 
 log = logging.getLogger("gateway")
@@ -146,21 +146,59 @@ async def mark_paid(store: BaseStore, order: dict, *, utr=None, txn_id=None, pai
     return ok
 
 
-async def verify_order(store: BaseStore, order: dict) -> dict:
+def _uses_mid(settings) -> bool:
+    return settings.get("check_mode", "mid") in ("mid", "both") and bool(settings.get("mid") or config.PAYTM_MOCK)
+
+
+def _uses_session(settings) -> bool:
+    return settings.get("check_mode", "mid") in ("session", "both") and bool(settings.get("session_curl"))
+
+
+async def check_via_session(store: BaseStore, orders: list, settings: dict) -> None:
+    """One Paytm Business app request, matched against all open orders."""
+    data, msg = await session_check.fetch_throttled(settings["session_curl"])
+    if data is None:
+        return
+    for o in orders:
+        if o["status"] not in ("pending", "expired"):
+            continue
+        info = session_check.find_order(data, o["order_id"])
+        if info and session_check._is_success(info["status"]):
+            await mark_paid(store, o, utr=info["utr"], txn_id=info["txn_id"], paid_amount=info["amount"],
+                            via="paytm-app")
+
+
+async def _expire(store: BaseStore, order: dict) -> None:
+    now = utcnow()
+    if order["status"] == "pending" and now > order["expires_at"]:
+        if await store.update_order(order["order_id"], {"status": "expired"}, only_if_status=["pending"]):
+            await store.push_order_log(order["order_id"], {"at": now, "msg": "Expired (no payment found)"})
+
+
+async def verify_order(store: BaseStore, order: dict, skip_session: bool = False) -> dict:
     """Ask Paytm about one order and update it. Returns the fresh order."""
     if order["status"] not in ("pending", "expired"):
         return order
     settings = await store.get_settings()
-    res = await paytm.check_order(settings.get("mid", ""), order["order_id"])
-    now = utcnow()
-    upd = {"checks": order.get("checks", 0) + 1, "last_check_at": now,
-           "last_check_msg": f"{res.state}: {res.message}"[:200]}
-    await store.update_order(order["order_id"], upd)
-    if res.state == "paid":
-        await mark_paid(store, order, utr=res.utr, txn_id=res.txn_id, paid_amount=res.amount, via="paytm")
-    elif order["status"] == "pending" and now > order["expires_at"]:
-        if await store.update_order(order["order_id"], {"status": "expired"}, only_if_status=["pending"]):
-            await store.push_order_log(order["order_id"], {"at": now, "msg": "Expired (no payment found)"})
+    msgs = []
+    if _uses_session(settings) and not skip_session:
+        await check_via_session(store, [order], settings)
+        fresh = await store.get_order(order["order_id"])
+        msgs.append("app: " + session_check.health["message"])
+        if fresh["status"] not in ("pending", "expired"):
+            return fresh
+    if _uses_mid(settings):
+        res = await paytm.check_order(settings.get("mid", ""), order["order_id"])
+        msgs.append(f"mid: {res.state} {res.message}")
+        if res.state == "paid":
+            await mark_paid(store, order, utr=res.utr, txn_id=res.txn_id, paid_amount=res.amount, via="paytm")
+    elif skip_session:
+        msgs.append("app: " + session_check.health["message"])
+    await store.update_order(order["order_id"], {
+        "checks": order.get("checks", 0) + 1, "last_check_at": utcnow(),
+        "last_check_msg": (" | ".join(msgs) or "no check method set up")[:200]})
+    fresh = await store.get_order(order["order_id"])
+    await _expire(store, fresh)
     return await store.get_order(order["order_id"])
 
 
@@ -261,7 +299,7 @@ async def worker(store: BaseStore, stop: asyncio.Event) -> None:
     async def one(o):
         async with sem:
             try:
-                await verify_order(store, o)
+                await verify_order(store, o, skip_session=True)
             except Exception:
                 log.exception("verify failed for %s", o.get("order_id"))
 
@@ -270,13 +308,12 @@ async def worker(store: BaseStore, stop: asyncio.Event) -> None:
             settings = await store.get_settings()
             now = utcnow()
             orders = await store.orders_to_check(now)
-            if orders and (settings.get("mid") or config.PAYTM_MOCK):
+            if orders and _uses_session(settings):
+                await check_via_session(store, orders, settings)
+                orders = [o for o in [await store.get_order(x["order_id"]) for x in orders]
+                          if o and o["status"] in ("pending", "expired")]
+            if orders:
                 await asyncio.gather(*(one(o) for o in orders))
-            elif orders:
-                # no MID: still expire old orders
-                for o in orders:
-                    if o["status"] == "pending" and now > o["expires_at"]:
-                        await store.update_order(o["order_id"], {"status": "expired"}, only_if_status=["pending"])
             for o in await store.webhooks_due(utcnow()):
                 try:
                     await send_webhook(store, o)

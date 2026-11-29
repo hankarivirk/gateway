@@ -12,6 +12,33 @@
   <label>Name shown to customers</label>
   <input type="text" name="payee_name" value="{{ s.payee_name }}">
 
+  <h2 style="margin-top:22px">How to check payments</h2>
+  <select name="check_mode">
+    <option value="mid" {{ 'selected' if s.check_mode=='mid' }}>MID check only</option>
+    <option value="session" {{ 'selected' if s.check_mode=='session' }}>Paytm Business app login only</option>
+    <option value="both" {{ 'selected' if s.check_mode=='both' }}>Both (recommended once app login works)</option>
+  </select>
+
+  <label>Paytm Business app login (paste cURL)</label>
+  {% if s.session_curl %}
+  <div class="small" style="margin-bottom:6px">✅ Saved ({{ s.session_curl|length }} chars, hidden). Paste a new one to replace it.</div>
+  {% endif %}
+  <textarea name="session_curl" rows="5" placeholder="curl 'https://...paytm.com/...' -H 'x-user-token: ...' ..."
+    style="width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font:12px ui-monospace,monospace;background:var(--bg);color:var(--text)"></textarea>
+  <details class="small muted" style="margin-top:6px"><summary>How to get it</summary>
+    <ol style="padding-left:18px;margin:6px 0">
+      <li>Install <b>HTTP Toolkit</b> (or HttpCanary / PCAPdroid) on the phone with Paytm Business.</li>
+      <li>Start capturing, open Paytm Business → payments / transactions list, pull to refresh.</li>
+      <li>Find the request whose response lists your payments (amounts, UTR, order ID).</li>
+      <li>Tap it → <b>Copy as cURL</b> → paste here → Save → <b>Test app login</b>.</li>
+      <li>If the URL has today's date, replace it with <code>{today}</code> (or <code>{today_dmy}</code>, <code>{start_ms}</code>, <code>{now_ms}</code>).</li>
+    </ol>
+    This cURL contains your Paytm login token — treat it like a password. Don't log out of the app, or the token stops working.
+  </details>
+  {% if s.session_curl %}
+  <label class="check" style="margin-top:8px"><input type="checkbox" name="clear_session" value="1"> Remove saved app login</label>
+  {% endif %}
+
   <h2 style="margin-top:22px">Orders</h2>
   <label>Order expiry (minutes)</label>
   <input type="number" name="order_expiry_minutes" min="2" max="60" value="{{ s.order_expiry_minutes }}">
@@ -38,6 +65,13 @@ body: {"title": "...", "text": "Received ₹99.37 from ..."}</pre>
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <h2>Connection test</h2>
   <div class="small muted" style="margin-bottom:10px">Asks Paytm about a dummy order using your MID. If it answers, auto-check works.</div>
-  <button class="btn gray block">Test Paytm connection</button>
+  <button class="btn gray block">Test MID check</button>
 </form>
+{% if s.session_curl %}
+<form class="card" method="post" action="/admin/settings/test-session">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="small muted" style="margin-bottom:10px">Replays your Paytm Business app request. It should show how many payment entries it can see.</div>
+  <button class="btn gray block">Test app login</button>
+</form>
+{% endif %}
 {% endblock %}

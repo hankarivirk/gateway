@@ -60,6 +60,8 @@ def _default_settings() -> dict:
         "unique_amount": config.UNIQUE_AMOUNT,
         "notify_secret": "",
         "gateway_enabled": True,
+        "check_mode": "mid",        # "mid" | "session" | "both"
+        "session_curl": "",
     }
 
 

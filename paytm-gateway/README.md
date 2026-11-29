@@ -15,7 +15,7 @@ Money goes straight to your Paytm/bank. No per-transaction fee.
    minutes, so a late payment still gets delivered.
 
 ## Deploy on Railway
-1. Push this folder to a GitHub repo → Railway → New project → Deploy from repo.
+1. Put these files at the **root** of a GitHub repo (`requirements.txt` must be at the top, not inside a folder) → Railway → New project → Deploy from repo.
 2. Create a free MongoDB Atlas cluster and copy the connection string.
 3. Railway → Variables: set `MONGO_URL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SECRET_KEY`
    (any long random text), `BASE_URL` (your Railway domain, with https://).
@@ -52,6 +52,18 @@ Verify the signature **and** re-fetch the order before delivering — see `examp
 Save delivered order IDs in your bot so nothing is delivered twice.
 
 Full working bot: `examples/shop_bot_example.py`.
+
+## Paytm Business app login (recommended)
+Uses the same login as your Paytm Business Android app, so it keeps working as long as the app stays logged in.
+1. On the phone with Paytm Business, install HTTP Toolkit (or HttpCanary / PCAPdroid) and start capturing.
+2. Open Paytm Business → payments / transactions list → pull to refresh.
+3. Find the request whose response contains your payments → **Copy as cURL**.
+4. Settings → paste it in *Paytm Business app login* → set mode to **Both** → Save → **Test app login**.
+5. If the URL/body has today's date, replace it with `{today}` (`{today_dmy}`, `{yesterday}`, `{start_ms}`, `{now_ms}` also work).
+
+One request per cycle checks all open orders. An order is paid when a transaction in the reply contains its
+order ID and the right amount. If the app logs out, the dashboard shows **App login: Error** — capture a fresh cURL.
+The cURL contains your login token: treat it like a password and don't log out of the app.
 
 ## If Paytm blocks the MID check
 The dashboard shows **Paytm API: Error** with the reason (e.g. HTTP 403). Backup options already built in:
