@@ -7,7 +7,7 @@ import secrets
 import time
 from collections import defaultdict, deque
 
-from . import config
+import config
 
 
 def hash_key(raw: str) -> str:

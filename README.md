@@ -15,7 +15,7 @@ Money goes straight to your Paytm/bank. No per-transaction fee.
    minutes, so a late payment still gets delivered.
 
 ## Deploy on Railway
-1. Put these files at the **root** of a GitHub repo (`requirements.txt` must be at the top, not inside a folder) → Railway → New project → Deploy from repo.
+1. Upload ALL these files to the **root** of a GitHub repo — no folder. `main.py` and `requirements.txt` must be visible on the repo main page → Railway → New project → Deploy from repo.
 2. Create a free MongoDB Atlas cluster and copy the connection string.
 3. Railway → Variables: set `MONGO_URL`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `SECRET_KEY`
    (any long random text), `BASE_URL` (your Railway domain, with https://).
@@ -48,10 +48,10 @@ POST <webhook_url>
 X-Signature: hex(HMAC_SHA256(webhook_secret, raw_body))
 {"event":"order.paid","order_id":"...","amount":99.0,"utr":"...","customer_ref":"tg:123456","meta":{...}}
 ```
-Verify the signature **and** re-fetch the order before delivering — see `examples/verify_webhook.py`.
+Verify the signature **and** re-fetch the order before delivering — see `example_verify_webhook.py`.
 Save delivered order IDs in your bot so nothing is delivered twice.
 
-Full working bot: `examples/shop_bot_example.py`.
+Full working bot: `example_shop_bot.py`.
 
 ## Paytm Business app login (recommended)
 Uses the same login as your Paytm Business Android app, so it keeps working as long as the app stays logged in.
@@ -76,7 +76,7 @@ The dashboard shows **Paytm API: Error** with the reason (e.g. HTTP 403). Backup
 ## Local testing
 ```
 pip install -r requirements.txt
-PAYTM_MOCK=1 ADMIN_PASSWORD=test uvicorn app.main:app --reload
+PAYTM_MOCK=1 ADMIN_PASSWORD=test uvicorn main:app --reload
 ```
 Without `MONGO_URL` it uses memory (data is lost on restart) — only for testing.
 

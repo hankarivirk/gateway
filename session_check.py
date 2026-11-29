@@ -27,7 +27,7 @@ import zlib
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-from . import config
+import config
 
 health = {"ok": None, "message": "Not set up", "at": None, "found": 0}
 _lock = asyncio.Lock()

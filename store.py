@@ -9,7 +9,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from . import config
+import config
 
 ORDER_STATUSES = ("pending", "paid", "expired", "cancelled", "review")
 

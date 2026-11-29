@@ -12,8 +12,8 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
-from . import config, paytm, security, session_check, upi
-from .store import BaseStore, utcnow
+import config, paytm, security, session_check, upi
+from store import BaseStore, utcnow
 
 log = logging.getLogger("gateway")
 

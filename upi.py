@@ -7,7 +7,7 @@ import string
 import urllib.parse
 from datetime import datetime, timezone, timedelta
 
-from . import config
+import config
 
 _ALPHABET = string.ascii_uppercase + string.digits
 

@@ -7,25 +7,25 @@ import json
 import logging
 import math
 from datetime import timedelta
-from pathlib import Path
 
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
-from starlette.routing import Mount, Route
-from starlette.staticfiles import StaticFiles
+from starlette.routing import Route
 from starlette.templating import Jinja2Templates
 
-from . import config, paytm, security, services, session_check, upi
-from .store import make_store, utcnow
+import config, paytm, security, services, session_check, upi
+from store import make_store, utcnow
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("gateway")
 
-HERE = Path(__file__).parent
-templates = Jinja2Templates(directory=str(HERE / "templates"))
+import jinja2
+import templates as tpl
+
+templates = Jinja2Templates(env=jinja2.Environment(loader=jinja2.DictLoader(tpl.TEMPLATES), autoescape=True))
 templates.env.filters["ist"] = lambda d, fmt="%d %b %Y, %I:%M %p": services.ist(d).strftime(fmt) if d else "—"
 templates.env.filters["inr"] = lambda v: f"₹{float(v or 0):,.2f}"
 
@@ -94,6 +94,10 @@ async def api_key_from(request: Request):
 # ------------------------------------------------------------------ public
 async def home(request: Request):
     return RedirectResponse("/admin", status_code=303)
+
+
+async def css(request: Request):
+    return Response(tpl.CSS, media_type="text/css", headers={"Cache-Control": "public, max-age=3600"})
 
 
 async def health_ep(request: Request):
@@ -449,7 +453,7 @@ routes = [
     Route("/admin/settings/test-session", test_session, methods=["POST"]),
     Route("/admin/keys", keys_page, methods=["GET", "POST"]),
     Route("/admin/keys/{key_id:str}", key_action, methods=["POST"]),
-    Mount("/static", app=StaticFiles(directory=str(HERE / "static")), name="static"),
+    Route("/static/style.css", css),
 ]
 
 app = Starlette(
