@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{% if order %}Pay {{ order.amount|inr }}{% else %}Order not found{% endif %}</title>
+<link rel="stylesheet" href="/static/style.css">
+</head><body>
+<div class="pay">
+{% if not order %}
+  <div class="state">Order not found</div>
+  <div class="muted">This payment link is invalid.</div>
+{% else %}
+  <div class="muted">Paying {{ settings.payee_name }}</div>
+  <div class="amount">{{ order.amount|inr }}</div>
+  <div class="mono muted small">Order {{ order.order_id }}</div>
+
+  <div id="waiting" style="{{ '' if order.status=='pending' else 'display:none' }}">
+    <div class="qr"><img src="/qr/{{ order.order_id }}.png" alt="UPI QR code"></div>
+    <div>Scan with any UPI app · <span class="timer" id="timer">--:--</span></div>
+    <a class="btn block" style="margin-top:14px" href="{{ order.upi_link }}">Pay with UPI app</a>
+    {% if order.amount != order.base_amount %}
+    <div class="flash bad" style="margin-top:14px">Pay exactly <b>{{ order.amount|inr }}</b> — don't change the amount.</div>
+    {% endif %}
+    <div class="apps">PhonePe · Google Pay · Paytm · BHIM · any UPI app</div>
+    <div class="small muted" style="margin-top:16px">This page updates by itself after you pay. Don't close it.</div>
+  </div>
+
+  <div id="done" style="{{ '' if order.status=='paid' else 'display:none' }}">
+    <div class="tick">✓</div>
+    <div class="state">Payment received</div>
+    <div class="muted">Your order is confirmed. You can go back to the bot now.</div>
+    <div class="mono small muted" id="utr" style="margin-top:8px">{% if order.utr %}UTR {{ order.utr }}{% endif %}</div>
+  </div>
+
+  <div id="ended" style="{{ '' if order.status in ['expired','cancelled'] else 'display:none' }}">
+    <div class="state">Order {{ 'cancelled' if order.status=='cancelled' else 'expired' }}</div>
+    <div class="muted">Don't pay for this order. Create a new one from the bot.<br>
+      If you already paid, contact support with order ID <b>{{ order.order_id }}</b>.</div>
+  </div>
+
+  <div id="review" style="{{ '' if order.status=='review' else 'display:none' }}">
+    <div class="state">Payment under review</div>
+    <div class="muted">We got a payment but the amount was different. Support will check it.</div>
+  </div>
+
+<script>
+(function(){
+  var id = {{ order.order_id|tojson }};
+  var remaining = {{ remaining }};
+  var status = {{ order.status|tojson }};
+  var redirect = {{ (order.redirect_url or '')|tojson }};
+  var timerEl = document.getElementById('timer');
+  function show(s){
+    ['waiting','done','ended','review'].forEach(function(x){document.getElementById(x).style.display='none'});
+    var map={pending:'waiting',paid:'done',expired:'ended',cancelled:'ended',review:'review'};
+    document.getElementById(map[s]||'waiting').style.display='';
+  }
+  function tick(){
+    if(remaining<0) remaining=0;
+    var m=Math.floor(remaining/60), s=remaining%60;
+    timerEl.textContent=(m<10?'0':'')+m+':'+(s<10?'0':'')+s;
+    if(remaining>0) remaining--;
+  }
+  tick(); var t=setInterval(tick,1000);
+  var polls=0;
+  function poll(){
+    if(status!=='pending' && status!=='expired') return;
+    if(++polls>400) return;
+    fetch('/pay/'+id+'/status',{cache:'no-store'}).then(function(r){return r.json()}).then(function(d){
+      if(!d || !d.status) return;
+      remaining = d.remaining;
+      if(d.status!==status){
+        status=d.status; show(status);
+        if(status==='paid'){
+          clearInterval(t);
+          if(d.utr) document.getElementById('utr').textContent='UTR '+d.utr;
+          if(redirect) setTimeout(function(){location.href=redirect},2500);
+        }
+      }
+    }).catch(function(){}).finally(function(){
+      setTimeout(poll, status==='expired'?10000:3000);
+    });
+  }
+  setTimeout(poll,3000);
+})();
+</script>
+{% endif %}
+</div>
+</body></html>

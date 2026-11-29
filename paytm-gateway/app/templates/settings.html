@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<form class="card" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Paytm merchant</h2>
+  <label>Paytm MID (Merchant ID)</label>
+  <input type="text" name="mid" value="{{ s.mid }}" placeholder="e.g. AbCdEf12345678901234">
+  <div class="small muted" style="margin-top:4px">Paytm Business app → Profile → Business details / Payment settings.</div>
+  <label>Paytm merchant UPI ID</label>
+  <input type="text" name="upi_id" value="{{ s.upi_id }}" placeholder="e.g. paytmqr1234abcd@paytm">
+  <div class="small muted" style="margin-top:4px">Scan your Paytm Business QR with any QR reader — copy the <b>pa=</b> value.</div>
+  <label>Name shown to customers</label>
+  <input type="text" name="payee_name" value="{{ s.payee_name }}">
+
+  <h2 style="margin-top:22px">Orders</h2>
+  <label>Order expiry (minutes)</label>
+  <input type="number" name="order_expiry_minutes" min="2" max="60" value="{{ s.order_expiry_minutes }}">
+  <label class="check" style="margin-top:14px"><input type="checkbox" name="unique_amount" {{ 'checked' if s.unique_amount }}>
+    Unique amount (adds ₹0.01–0.99 so two open orders never have the same amount)</label>
+  <label class="check" style="margin-top:10px"><input type="checkbox" name="gateway_enabled" {{ 'checked' if s.gateway_enabled }}>
+    Gateway ON (accept new orders)</label>
+
+  <h2 style="margin-top:22px">Backup: phone notification forwarding</h2>
+  <div class="small muted">If Paytm ever blocks the MID check, forward "payment received" notifications from your
+    Paytm Business phone to this URL (needs Unique amount ON).</div>
+  {% if s.notify_secret %}
+  <pre class="copy" style="margin-top:8px" data-copy="{{ base }}/api/notify?secret={{ s.notify_secret }}">POST {{ base }}/api/notify?secret={{ s.notify_secret }}
+body: {"title": "...", "text": "Received ₹99.37 from ..."}</pre>
+  {% endif %}
+  <label class="check" style="margin-top:10px"><input type="checkbox" name="regen_notify" value="1">
+    {{ 'Generate a new' if s.notify_secret else 'Create a' }} notification secret</label>
+
+  <div style="height:18px"></div>
+  <button class="btn block">Save settings</button>
+</form>
+
+<form class="card" method="post" action="/admin/settings/test">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <h2>Connection test</h2>
+  <div class="small muted" style="margin-bottom:10px">Asks Paytm about a dummy order using your MID. If it answers, auto-check works.</div>
+  <button class="btn gray block">Test Paytm connection</button>
+</form>
+{% endblock %}

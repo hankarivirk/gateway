@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block content %}
+<a href="/admin/orders" class="small">‹ Orders</a>
+<div class="card" style="margin-top:10px">
+  <div class="row between">
+    <div class="mono copy" data-copy="{{ o.order_id }}" style="font-size:15px">{{ o.order_id }}</div>
+    <span class="badge b-{{ o.status }}">{{ o.status }}</span>
+  </div>
+  <div style="font-size:30px;font-weight:700;margin:8px 0">{{ o.amount|inr }}</div>
+  {% if o.review_reason %}<div class="flash bad">{{ o.review_reason }}</div>{% endif %}
+  <div class="kv">
+    <div>Customer</div><div>{{ o.customer_ref or '—' }}</div>
+    <div>Note</div><div>{{ o.note or '—' }}</div>
+    <div>UTR</div><div class="mono">{{ o.utr or '—' }}</div>
+    <div>Paytm Txn ID</div><div class="mono">{{ o.txn_id or '—' }}</div>
+    <div>Paid via</div><div>{{ o.paid_via or '—' }}</div>
+    <div>Created</div><div>{{ o.created_at|ist }}</div>
+    <div>Expires</div><div>{{ o.expires_at|ist }}</div>
+    <div>Paid at</div><div>{{ o.paid_at|ist }}</div>
+    <div>Checks</div><div>{{ o.checks or 0 }} · {{ o.last_check_msg or '—' }}</div>
+    <div>Webhook</div><div>{{ o.webhook_state }}{% if o.webhook_last_code %} (HTTP {{ o.webhook_last_code }}){% endif %}
+      {% if o.webhook_url %}<br><span class="small muted">{{ o.webhook_url }}</span>{% endif %}</div>
+    <div>Pay page</div><div><a href="/pay/{{ o.order_id }}" target="_blank">{{ base }}/pay/{{ o.order_id }}</a></div>
+  </div>
+</div>
+
+{% if o.meta %}<div class="card"><h2>Meta</h2><pre>{{ meta_json }}</pre></div>{% endif %}
+
+<div class="card">
+  <h2>Actions</h2>
+  <div class="row">
+    {% if o.status in ['pending','expired','review'] %}
+    <form method="post" action="/admin/orders/{{ o.order_id }}/action">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="recheck">
+      <button class="btn">Re-check with Paytm</button>
+    </form>
+    <form method="post" action="/admin/orders/{{ o.order_id }}/action" onsubmit="return confirm('Cancel this order?')">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="cancel">
+      <button class="btn gray">Cancel</button>
+    </form>
+    {% endif %}
+    {% if o.status == 'paid' and o.webhook_url %}
+    <form method="post" action="/admin/orders/{{ o.order_id }}/action">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="resend_webhook">
+      <button class="btn gray">Resend webhook</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if o.status in ['pending','expired','review'] %}
+  <form method="post" action="/admin/orders/{{ o.order_id }}/action" style="margin-top:14px"
+        onsubmit="return confirm('Only do this if you SEE the money in your Paytm Business app. Mark as paid?')">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="mark_paid">
+    <label>Mark paid manually (after checking your Paytm app)</label>
+    <div class="row"><input type="text" name="utr" placeholder="UTR / reference (optional)" style="flex:1">
+      <button class="btn green">Mark paid</button></div>
+  </form>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2>History</h2>
+  <ul class="list">
+    {% for e in (o.log or [])|reverse %}
+    <li><span>{{ e.msg }}</span><span class="small muted">{{ e.at|ist("%d %b %I:%M:%S %p") }}</span></li>
+    {% endfor %}
+  </ul>
+</div>
+{% endblock %}

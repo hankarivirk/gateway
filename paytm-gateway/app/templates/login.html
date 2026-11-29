@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Login · Paytm Gateway</title><link rel="stylesheet" href="/static/style.css">
+</head><body>
+<div class="wrap" style="max-width:400px;padding-top:12vh">
+  <div class="center" style="margin-bottom:20px">
+    <div class="brand" style="font-size:26px">Paytm Gateway</div>
+    <div class="muted">Sign in to your admin panel</div>
+  </div>
+  {% if no_password %}
+  <div class="flash bad">ADMIN_PASSWORD is not set. Add it in your environment variables and restart.</div>
+  {% endif %}
+  {% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
+  <form class="card" method="post">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Username</label><input type="text" name="username" autocomplete="username" required>
+    <label>Password</label><input type="password" name="password" autocomplete="current-password" required>
+    <div style="height:16px"></div>
+    <button class="btn block">Sign in</button>
+  </form>
+</div>
+</body></html>

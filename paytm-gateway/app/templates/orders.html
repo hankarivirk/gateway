@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<form class="card" method="get" style="padding:10px">
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <input type="text" name="q" value="{{ q }}" placeholder="Search order ID, UTR, customer…">
+</form>
+<div class="chips" style="margin-bottom:12px">
+  {% for s, label in [(None,'All'),('paid','Paid'),('pending','Pending'),('review','Review'),('expired','Expired'),('cancelled','Cancelled')] %}
+  <a class="{{ 'on' if status==s }}" href="/admin/orders?{% if s %}status={{ s }}&{% endif %}q={{ q|urlencode }}">{{ label }}</a>
+  {% endfor %}
+</div>
+<div class="card">
+  <div class="row between"><h2>{{ total }} order{{ '' if total==1 else 's' }}</h2></div>
+  {% if rows %}
+  <ul class="list">
+    {% for o in rows %}
+    <li>
+      <a href="/admin/orders/{{ o.order_id }}" style="color:inherit;min-width:0">
+        <div class="mono">{{ o.order_id }}</div>
+        <div class="small muted">{{ o.created_at|ist("%d %b, %I:%M %p") }}
+          {% if o.customer_ref %} · {{ o.customer_ref }}{% endif %}
+          {% if o.utr %} · UTR {{ o.utr }}{% endif %}</div>
+      </a>
+      <div style="text-align:right">
+        <div style="font-weight:600">{{ o.amount|inr }}</div>
+        <span class="badge b-{{ o.status }}">{{ o.status }}</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<div class="muted">Nothing here.</div>{% endif %}
+</div>
+{% if pages > 1 %}
+<div class="row between">
+  {% if pg > 1 %}<a class="btn gray" href="?{% if status %}status={{ status }}&{% endif %}q={{ q|urlencode }}&page={{ pg-1 }}">‹ Prev</a>{% else %}<span></span>{% endif %}
+  <span class="muted small">Page {{ pg }} / {{ pages }}</span>
+  {% if pg < pages %}<a class="btn gray" href="?{% if status %}status={{ status }}&{% endif %}q={{ q|urlencode }}&page={{ pg+1 }}">Next ›</a>{% else %}<span></span>{% endif %}
+</div>
+{% endif %}
+{% endblock %}
